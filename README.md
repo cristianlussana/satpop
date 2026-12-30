@@ -13,7 +13,15 @@ Sister repo of [gradpop](https://github.com/cristianlussana/gradpop) (reanalyses
 - Box `bigeu`: 85–30N, 30W–65E (`docs/bigeu_domain.md`), snapped to the source grid, never
   interpolated at download. Latitude north -> south.
 - UTC. Day definitions 0606 and 1818 (labelled by the end date) and 0000 (calendar day).
-- Never /tmp: all output on Lustre (scratch root: `SATPOP_SCRATCH`, default klinogrid's `tmp`).
+- Never /tmp: all output on Lustre (scratch: `<Lustre folder of the user>/tmp`,
+  override with `SATPOP_SCRATCH`).
+
+## Accounts (as ERA5 in gradpop)
+- Runs on PPI as **senorge2**: SGE project `Datakvalitet_og_romlig_analyse`, environment
+  `source ~/etc/profile_rhel8_python.sh era5`, own clone `~senorge2/projects/satpop` (pull only).
+- Archives: `/lustre/storeB/project/metkl/senorge2/archive/{sarah3,clara3}/original_bigeu`;
+  logs: `/lustre/storeB/project/metkl/senorge2/log/satpop`.
+- Patches are applied and pushed by klinogrid from its own clone.
 
 ## Layout
 ```
@@ -24,17 +32,19 @@ satpop/
     catalog.py         SARAH-3 / CLARA-A3 collections, product codes, identifiers
     physics.py         relations between the SARAH-3 variables, sun and satellite angles
     test_access.py     step 0: access test
+sge/run_test_access.sh  the access test on a compute node
 tests/                 synthetic data and a local fake Data Store (no network)
 ```
 A new provider gets its own sub-package beside `cmsaf/`.
 
 ## Access test
+As senorge2:
 ```bash
-source ~/etc/profile_rhel8_python.sh; cd ~/projects/satpop
+source ~/etc/profile_rhel8_python.sh era5; cd ~/projects/satpop
 python3 -m pytest -q
 python3 -m satpop.cmsaf.test_access --search-only    # no account needed
 ```
-Then, once, store the consumer key and secret from https://api.eumetsat.int/api-key/
+Then, once, as senorge2, store the consumer key and secret from https://api.eumetsat.int/api-key/
 (file mode 600; never in the repo or in logs):
 ```bash
 mkdir -p ~/.eumdac
@@ -44,4 +54,4 @@ python3 -m satpop.cmsaf.test_access                  # about 1 GB; --no-30min: a
 Output: `<scratch>/cmsaf_test/report.txt`, ending with `exit code N`: speed; what the
 catalogue md5 and size refer to; grid, packing, time stamps; missing values by region;
 whether the 48 half-hourly fields reproduce the daily means (needed for 0606 and 1818).
-Downloaded files are removed unless `--keep`.
+Downloaded files are removed unless `--keep`. On a compute node: `qsub sge/run_test_access.sh`.

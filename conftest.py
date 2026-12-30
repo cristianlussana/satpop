@@ -7,7 +7,7 @@ from satpop import paths
 def pytest_configure(config):
     if config.option.basetemp:
         return
-    if os.environ.get("SATPOP_SCRATCH") or os.path.isdir(paths.LUSTRE_USER_ROOT):
+    if os.environ.get("SATPOP_SCRATCH") or os.path.isdir(paths.user_root()):
         base = paths.scratch("pytest_satpop")
         os.makedirs(os.path.dirname(base), exist_ok=True)
         config.option.basetemp = base
