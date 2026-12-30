@@ -141,8 +141,11 @@ class Fake(BaseHTTPRequestHandler):
                 for p in ids[i:i + c]]
             total = self.state.get("total", len(ids))
             return self._send(json.dumps({"totalResults": total, "features": feats}).encode())
-        if self.headers["Authorization"] != "Bearer tok":
-            return self._send(b"", 401)
+        self.log.append(("download", u.path))
+        # as the real server: a key + secret token is refused by version 2
+        if self.headers["Authorization"] != "Bearer tok" or "/download/1.0.0/" not in u.path \
+                or self.state.get("deny"):
+            return self._send(b"token refused", 401)
         if not self.state.get("refused"):
             self.state["refused"] = True
             return self._send(b"", 503, Retry_After="7")
@@ -193,7 +196,7 @@ def test_download_retries_and_md5(server, tmp_path):
     dest = tmp_path / "x.nc"
     n, _, md5 = server.download(SARAH3, p.pid, dest)
     assert md5 == p.md5 and dest.stat().st_size == n and server.waits == [7.0]
-    assert not os.path.exists(str(dest) + ".part") and len(Fake.log) == 1
+    assert not os.path.exists(str(dest) + ".part") and [k for k, _ in Fake.log].count("token") == 1
 
 
 def test_whole_run_report(server, tmp_path, monkeypatch):
@@ -213,6 +216,16 @@ def test_missing_product_is_reported(server, tmp_path, monkeypatch):
         del Fake.files[k]
     assert TA.main(["--out", str(tmp_path / "o"), "--no-30min"], store=server) == 1
     assert "FAILED sarah3 DAL daily" in (tmp_path / "o" / "report.txt").read_text()
+
+
+def test_access_refused_stops_at_once(server, tmp_path, monkeypatch):
+    monkeypatch.setattr(TA.paths, "is_tmp", lambda p: False)
+    Fake.state["deny"] = True
+    assert TA.main(["--out", str(tmp_path / "o")], store=server) == 1
+    rep = (tmp_path / "o" / "report.txt").read_text()
+    assert rep.count("HTTP 401") == 1 and "token refused" in rep and "not tried" in rep
+    # one product, tried again once with a new token
+    assert [k for k, _ in Fake.log] == ["token", "download", "token", "download"]
 
 
 def test_never_tmp():

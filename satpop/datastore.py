@@ -3,6 +3,12 @@
 The official client `eumdac` 4 needs Python >= 3.11; this small module runs in the
 PPI module Python 3.10. Endpoints as in eumdac 4.0.0 (endpoints.ini).
 
+API versions: a token from a consumer key and secret is accepted ONLY by version 1 of
+the download API; version 2 answers 401 to it and wants an OAuth2 login with the
+EUMETSAT user account (eumdac.token: AccessToken -> v1_urls, OAuth2Token -> v2).
+EUMETSAT switches version 1 off at the end of January 2027: the OAuth2 login must be
+added before that. The search is open and works with version 2 without a token.
+
 Credentials: ~/.eumdac/credentials, one line `key,secret`, mode 600 (the format of
 `eumdac set-credentials`); or the environment variables EUMDAC_KEY / EUMDAC_SECRET.
 Keys: https://api.eumetsat.int/api-key/ . They are never printed or logged.
@@ -23,6 +29,8 @@ from dataclasses import dataclass
 from .cmsaf.catalog import Collection, parse_id
 
 API = "https://api.eumetsat.int"
+SEARCH_VERSION = "2.0.0"
+DOWNLOAD_VERSION = "1.0.0"      # consumer key + secret, see above
 USER_AGENT = "satpop (MET Norway)"
 MAX_RESULTS = 10000            # the API pages no further than this
 RETRY = (429, 500, 502, 503, 504)
@@ -30,6 +38,10 @@ RETRY = (429, 500, 502, 503, 504)
 
 class DataStoreError(RuntimeError):
     pass
+
+
+class AccessDenied(DataStoreError):
+    """HTTP 401 / 403: the key, the token or a licence. Trying other products is useless."""
 
 
 class _Redirect(urllib.request.HTTPRedirectHandler):
@@ -112,10 +124,16 @@ class DataStore:
                 return _opener.open(make_request(), timeout=self.timeout)
             except urllib.error.HTTPError as e:
                 last = f"HTTP {e.code} {e.reason}"
+                try:
+                    body = " ".join(e.read(400).decode("utf-8", "replace").split())
+                except OSError:
+                    body = ""
                 e.close()
                 if e.code == 401 and self._token and not renewed:
                     self._token, renewed = None, True
                     continue
+                if e.code in (401, 403):
+                    raise AccessDenied(f"{what}: {last}" + (f" ({body})" if body else "")) from None
                 if e.code not in RETRY:
                     raise DataStoreError(f"{what}: {last}") from None
                 wait = e.headers.get("Retry-After", "")
@@ -145,7 +163,7 @@ class DataStore:
     # -------------------------------------------------------------------- search
     def search_page(self, coll: Collection, start=0, count=100, **query):
         q = {"format": "json", "pi": coll.cid, "si": start, "c": count, **query}
-        url = f"{self.api}/data/search-products/2.0.0/os?{urllib.parse.urlencode(q)}"
+        url = f"{self.api}/data/search-products/{SEARCH_VERSION}/os?{urllib.parse.urlencode(q)}"
         page = self._json(lambda: urllib.request.Request(
             url, headers={"User-Agent": USER_AGENT}), f"search {coll.key}")
         total = page.get("totalResults", (page.get("properties") or {}).get("totalResults"))
@@ -189,7 +207,7 @@ class DataStore:
     # ------------------------------------------------------------------ download
     def product_url(self, coll: Collection, pid: str, entry=None) -> str:
         q = urllib.parse.quote
-        u = (f"{self.api}/data/download/2.0.0/collections/{q(coll.cid, safe='')}"
+        u = (f"{self.api}/data/download/{DOWNLOAD_VERSION}/collections/{q(coll.cid, safe='')}"
              f"/products/{q(pid, safe='')}")
         return u if entry is None else f"{u}/entry?{urllib.parse.urlencode({'name': entry})}"
 

@@ -51,6 +51,9 @@ mkdir -p ~/.eumdac
 (umask 077; read -p 'key: ' k; read -sp 'secret: ' s; echo "$k,$s" > ~/.eumdac/credentials)
 python3 -m satpop.cmsaf.test_access                  # about 1 GB; --no-30min: about 0.3 GB
 ```
+The key works only with version 1 of the download API, which EUMETSAT switches off at the
+end of January 2027; an OAuth2 login (version 2) must be added before that.
+
 Output: `<scratch>/cmsaf_test/report.txt`, ending with `exit code N`: speed; what the
 catalogue md5 and size refer to; grid, packing, time stamps; missing values by region;
 whether the 48 half-hourly fields reproduce the daily means (needed for 0606 and 1818).

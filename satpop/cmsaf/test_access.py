@@ -26,7 +26,7 @@ import numpy as np
 from satpop import paths
 from satpop.cmsaf import physics as P
 from satpop.cmsaf.catalog import CLARA3, COLLECTIONS, SARAH3, parse_id
-from satpop.datastore import DataStore, DataStoreError
+from satpop.datastore import AccessDenied, DataStore, DataStoreError
 from satpop.domain import lat_indices, lon_indices
 
 DAY = dt.date(2020, 7, 1)
@@ -216,6 +216,8 @@ def main(argv=None, store=None):
                     out(f"    whole product (zip): {nz / 1e6:.2f} MB, md5 "
                         f"{'= catalogue' if mz == p.md5 else 'differs from the catalogue'}")
                 return path
+            except AccessDenied:
+                raise                               # the same for every product: stop
             except (DataStoreError, OSError) as e:
                 failed.append(f"{coll.key} {code} {freq} {day}")
                 out(f"  FAILED {coll.key} {code} {freq} {day}: {e}")
@@ -241,32 +243,37 @@ def main(argv=None, store=None):
             failed.append("catalogue")
             out(f"  FAILED: {e}")
         if not a.search_only and not failed:
-            out("\nB1. SARAH-3 daily files")
-            first = True
-            for code in SARAH3.daily:
-                show(SARAH3, code, "daily", DAY, check_zip=first)
-                first = False
-            for d in SIS_DAYS:
-                show(SARAH3, "SIS", "daily", d)
-            out("\nB2. CLARA-A3 daily files")
-            for code in CLARA3.daily:
-                show(CLARA3, code, "daily", DAY)
-            show(CLARA3, "SIS", "daily", dt.date(2020, 12, 21))      # polar night
-            out("\nB3. CLARA-A3 monthly-only variables")
-            for code in CLARA3.monthly:
-                if code not in CLARA3.daily:
-                    show(CLARA3, code, "monthly", DAY)
-            if not a.no_30min:
-                out("\nC. SARAH-3: from 30-min to daily")
-                files = {f"{c}in": show(SARAH3, c, "30min", DAY) for c in ("SIS", "CAL", "SID", "DNI")}
-                files["SISdm"] = get(SARAH3, "SIS", "daily", DAY)
-                files["SDUds"] = get(SARAH3, "SDU", "daily", DAY)
-                if all(files.values()):
-                    try:
-                        compare_30min(files, DAY, out)
-                    except Exception as e:
-                        failed.append("30-min comparison")
-                        out(f"  FAILED: {e!r}")
+            try:
+                out("\nB1. SARAH-3 daily files")
+                first = True
+                for code in SARAH3.daily:
+                    show(SARAH3, code, "daily", DAY, check_zip=first)
+                    first = False
+                for d in SIS_DAYS:
+                    show(SARAH3, "SIS", "daily", d)
+                out("\nB2. CLARA-A3 daily files")
+                for code in CLARA3.daily:
+                    show(CLARA3, code, "daily", DAY)
+                show(CLARA3, "SIS", "daily", dt.date(2020, 12, 21))      # polar night
+                out("\nB3. CLARA-A3 monthly-only variables")
+                for code in CLARA3.monthly:
+                    if code not in CLARA3.daily:
+                        show(CLARA3, code, "monthly", DAY)
+                if not a.no_30min:
+                    out("\nC. SARAH-3: from 30-min to daily")
+                    files = {f"{c}in": show(SARAH3, c, "30min", DAY) for c in ("SIS", "CAL", "SID", "DNI")}
+                    files["SISdm"] = get(SARAH3, "SIS", "daily", DAY)
+                    files["SDUds"] = get(SARAH3, "SDU", "daily", DAY)
+                    if all(files.values()):
+                        try:
+                            compare_30min(files, DAY, out)
+                        except Exception as e:
+                            failed.append("30-min comparison")
+                            out(f"  FAILED: {e!r}")
+            except AccessDenied as e:
+                failed.append("access")
+                out(f"  FAILED: {e}")
+                out("  Access refused: the other downloads are not tried.")
             if not a.keep:
                 for f in os.listdir(outdir):
                     try:
