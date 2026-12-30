@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "satpop"
+version = "0.1.0"
+description = "SATellite data download and POst-Process"
+requires-python = ">=3.10"
+dependencies = ["numpy", "netCDF4"]
+
+[tool.setuptools.packages.find]
+include = ["satpop*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
