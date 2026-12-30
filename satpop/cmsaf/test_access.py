@@ -38,6 +38,7 @@ REGIONS = {
     "Norway N of 65N": (65, 71.5, 11, 31), "E edge 55-65E": (30, 65, 55, 65),
     "NE corner >55N >45E": (55, 65, 45, 65), "Arctic N of 75N": (75, 85, -30, 65),
 }
+MAIN = {**SARAH3.main, **CLARA3.main}
 OFFSETS = tuple(range(-15, 31, 3))         # minutes after the nominal slot
 
 
@@ -53,11 +54,13 @@ def field_names(ds) -> list:
 
 def main_field(ds, code):
     names = field_names(ds)
+    code = MAIN.get(code, code)
     return next((n for n in names if n.upper() == code.upper()), names[0])
 
 
 def clear_field(ds):
-    return next((n for n in field_names(ds) if "cls" in n.lower() or "clear" in n.lower()), None)
+    """Clear-sky layer: SISC in SARAH-3, SISCLS in CLARA-A3."""
+    return next((n for n in field_names(ds) if n.upper() in ("SISC", "SISCLS", "SIS_CLS")), None)
 
 
 def values(v, idx) -> np.ndarray:

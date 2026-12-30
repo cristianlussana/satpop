@@ -6,8 +6,8 @@ Sister repo of [gradpop](https://github.com/cristianlussana/gradpop) (reanalyses
 
 | dataset | what | period | grid, time step | status |
 |---|---|---|---|---|
-| SARAH-3 (EUMETSAT CM SAF) | surface solar radiation, sunshine, cloud albedo | 1983– | 0.05°, 65S–65N; 30 min, daily, monthly | access test |
-| CLARA-A3 (EUMETSAT CM SAF) | radiation, clouds, albedo | 1979– | 0.25°, global; daily, monthly | access test |
+| SARAH-3 (EUMETSAT CM SAF) | surface solar radiation, sunshine, cloud albedo | 1983– | 0.05°, 65S–65N; 30 min, daily, monthly | downloader |
+| CLARA-A3 (EUMETSAT CM SAF) | radiation, clouds, albedo | 1979– | 0.25°, global; daily, monthly | downloader |
 
 ## Conventions (as gradpop)
 - Box `bigeu`: 85–30N, 30W–65E (`docs/bigeu_domain.md`), snapped to the source grid, never
@@ -32,6 +32,9 @@ satpop/
     catalog.py         SARAH-3 / CLARA-A3 collections, product codes, identifiers
     physics.py         relations between the SARAH-3 variables, sun and satellite angles
     test_access.py     step 0: access test
+    download.py        production downloader: zip -> md5 -> box -> monthly files
+    check.py           done / missing, dates without data, resubmit lines
+sge/run_cmsaf.sh       array job: one task per year, -tc 3
 sge/run_test_access.sh  the access test on a compute node
 tests/                 synthetic data and a local fake Data Store (no network)
 ```
@@ -51,10 +54,36 @@ mkdir -p ~/.eumdac
 (umask 077; read -p 'key: ' k; read -sp 'secret: ' s; echo "$k,$s" > ~/.eumdac/credentials)
 python3 -m satpop.cmsaf.test_access                  # about 1 GB; --no-30min: about 0.3 GB
 ```
-The key works only with version 1 of the download API, which EUMETSAT switches off at the
-end of January 2027; an OAuth2 login (version 2) must be added before that.
+The data licence must be accepted in the EUMETSAT user profile. Downloads use version 1 of the
+API, which EUMETSAT switches off at the end of January 2027 (`satpop/datastore.py`);
+`SATPOP_DOWNLOAD_API=2.0.0` selects version 2.
 
 Output: `<scratch>/cmsaf_test/report.txt`, ending with `exit code N`: speed; what the
 catalogue md5 and size refer to; grid, packing, time stamps; missing values by region;
 whether the 48 half-hourly fields reproduce the daily means (needed for 0606 and 1818).
 Downloaded files are removed unless `--keep`. On a compute node: `qsub sge/run_test_access.sh`.
+
+## Download
+```bash
+python3 -m satpop.cmsaf.download --dataset sarah3 --const                 # viewing angle, once
+python3 -m satpop.cmsaf.download --dataset sarah3 --task 1 --print-task   # what task 1 does
+qsub -t 1    -v DATASET=sarah3 sge/run_cmsaf.sh       # 2020, daily and monthly files
+python3 -m satpop.cmsaf.check --dataset sarah3        # status, gaps, resubmit lines
+qsub -t 2-44 -v DATASET=sarah3 sge/run_cmsaf.sh       # 2021-2026, 2019-1983
+qsub -t 1-48 -v DATASET=clara3 sge/run_cmsaf.sh       # 1979-2026
+qsub -t 1-44 -v DATASET=sarah3,FREQ=30min sge/run_cmsaf.sh      # SIS, SID, CAL
+```
+Archive (`.../senorge2/archive/<dataset>/original_bigeu`):
+```
+nc/daily/<CODE>/<YYYY>/<ds>_daily_<CODE>_<YYYYMM>.nc    one file per month
+nc/30min/<CODE>/<YYYY>/<ds>_30min_<CODE>_<YYYYMM>.nc
+nc/monthly/<CODE>/<ds>_monthly_<CODE>_<YYYY>.nc          one file per year
+done/<freq>/<CODE>/<YYYY>/<file stem>.done                product ids, md5, gaps
+```
+- Every layer is kept with its packed integers, names and units (e.g. `SIS` and the clear-sky
+  `SISC`); only the box is cut and latitude is turned north to south.
+- The zip of each product is downloaded, because the md5 in the catalogue is that of the zip.
+- Dates without a product are `_FillValue` and listed (`missing_dates`). If the gap is recent
+  (< 60 days) the file gets no done marker and is made again at the next run.
+- A month is taken once it ended 10 days ago. Finished files are skipped: resubmitting is safe.
+- LWP and IWP end on 2025-05-31 in the Data Store.

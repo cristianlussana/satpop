@@ -3,11 +3,12 @@
 The official client `eumdac` 4 needs Python >= 3.11; this small module runs in the
 PPI module Python 3.10. Endpoints as in eumdac 4.0.0 (endpoints.ini).
 
-API versions: a token from a consumer key and secret is accepted ONLY by version 1 of
-the download API; version 2 answers 401 to it and wants an OAuth2 login with the
-EUMETSAT user account (eumdac.token: AccessToken -> v1_urls, OAuth2Token -> v2).
-EUMETSAT switches version 1 off at the end of January 2027: the OAuth2 login must be
-added before that. The search is open and works with version 2 without a token.
+API versions: eumdac 4 uses a consumer key and secret with version 1 of the API, and an
+OAuth2 login with the EUMETSAT user account with version 2 (eumdac.token: AccessToken ->
+v1_urls, OAuth2Token -> v2). EUMETSAT switches version 1 off at the end of January 2027.
+Whether version 2 also takes a key + secret token is not settled: the 401 answers of the
+first test on PPI came before the data licence was accepted. SATPOP_DOWNLOAD_API=2.0.0
+selects version 2, to test it. The search is open and needs no token.
 
 Credentials: ~/.eumdac/credentials, one line `key,secret`, mode 600 (the format of
 `eumdac set-credentials`); or the environment variables EUMDAC_KEY / EUMDAC_SECRET.
@@ -30,7 +31,7 @@ from .cmsaf.catalog import Collection, parse_id
 
 API = "https://api.eumetsat.int"
 SEARCH_VERSION = "2.0.0"
-DOWNLOAD_VERSION = "1.0.0"      # consumer key + secret, see above
+DOWNLOAD_VERSION = os.environ.get("SATPOP_DOWNLOAD_API") or "1.0.0"      # see above
 USER_AGENT = "satpop (MET Norway)"
 MAX_RESULTS = 10000            # the API pages no further than this
 RETRY = (429, 500, 502, 503, 504)

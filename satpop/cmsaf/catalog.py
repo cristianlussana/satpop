@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 # <CODE><step><YYYYMMDD><rest>, e.g. SISdm202007010000004231000101MA (CDR),
 # SDUds2026122800000042310001I1MA (ICDR), SISdm20200701000000319AVPOS01GL
@@ -30,11 +30,15 @@ class Collection:
     monthly: tuple
     sums: tuple = ()           # codes whose daily/monthly product is a sum (ds, ms)
     halfhourly: tuple = ()
+    last: dict = field(default_factory=dict)      # code -> last day, if the series has ended
+    main: dict = field(default_factory=dict)      # code -> main NetCDF variable, if not the code
+
+    def codes(self, freq: str) -> tuple:
+        return {"daily": self.daily, "monthly": self.monthly, "30min": self.halfhourly}[freq]
 
     def step(self, code: str, freq: str) -> str:
         """Two-letter averaging code of `code` at freq daily / monthly / 30min."""
-        known = {"daily": self.daily, "monthly": self.monthly, "30min": self.halfhourly}[freq]
-        if code not in known:
+        if code not in self.codes(freq):
             raise KeyError(f"{self.key} has no {freq} {code}")
         if freq == "30min":
             return "in"
@@ -56,6 +60,8 @@ CLARA3 = Collection(
     daily=("SIS", "CFC", "CPH", "CTO", "LWP", "IWP", "OLR", "RSF"),
     monthly=("SIS", "SDL", "SNS", "SNL", "SRB", "SAL",
              "CFC", "CPH", "CTO", "LWP", "IWP", "OLR", "RSF"),
+    last={"LWP": dt.date(2025, 5, 31), "IWP": dt.date(2025, 5, 31)},   # catalogue, 30 Dec 2026
+    main={"CTO": "cth", "OLR": "LW_flux", "RSF": "SW_flux", "SAL": "black_sky_albedo_all_mean"},
 )
 
 COLLECTIONS = {c.key: c for c in (SARAH3, CLARA3)}

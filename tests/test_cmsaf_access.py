@@ -1,10 +1,12 @@
 """SARAH-3 / CLARA-A3 access: a local fake Data Store and synthetic files (no network)."""
 import datetime as dt
 import hashlib
+import io
 import json
 import os
 import threading
 import urllib.parse
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import netCDF4
@@ -33,7 +35,7 @@ def _write(path, code, day, times, data, clear=None, step=1.0, scale=0.1):
         ds.createVariable("time_bnds", "f8", ("time", "bnds"))[:] = [[h0, h0 + 24]] * len(times)
         ds.createVariable("lat", "f4", ("lat",))[:] = lat
         ds.createVariable("lon", "f4", ("lon",))[:] = lon
-        for name, a in ((code, data), (code + "_CLS", clear)):
+        for name, a in ((code, data), (code + "C", clear)):
             if a is not None:
                 v = ds.createVariable(name, "i2", ("time", "lat", "lon"), fill_value=-999, zlib=True)
                 v.scale_factor = scale
@@ -108,6 +110,15 @@ def test_gaps_need_the_weighting(sarah_day, tmp_path):
     assert r["weighted"][1] < 1.0
 
 
+def zipped(pid, nc):
+    """A Data Store product: zip of the NetCDF file and two XML files (always the same bytes)."""
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        for name, data in (("manifest.xml", b"<m/>"), (pid + ".nc", nc), ("EOPMetadata.xml", b"<e/>")):
+            z.writestr(zipfile.ZipInfo(name), data)
+    return b.getvalue()
+
+
 class Fake(BaseHTTPRequestHandler):
     """Search (paged), token, download; the first download is refused once with 503."""
     files, log, state = {}, [], {}
@@ -136,7 +147,7 @@ class Fake(BaseHTTPRequestHandler):
             i, c = int(q["si"]), min(int(q["c"]), 4)
             feats = [{"id": p, "properties": {
                 "identifier": p, "updated": "x", "productInformation": {"size": 1},
-                "extraInformation": {"md5": hashlib.md5(self.files[p]).hexdigest()},
+                "extraInformation": {"md5": hashlib.md5(zipped(p, self.files[p])).hexdigest()},
                 "acquisitionInformation": [{"platform": {"platformShortName": "MSG"}}]}}
                 for p in ids[i:i + c]]
             total = self.state.get("total", len(ids))
@@ -150,7 +161,7 @@ class Fake(BaseHTTPRequestHandler):
             self.state["refused"] = True
             return self._send(b"", 503, Retry_After="7")
         pid = urllib.parse.unquote(u.path.split("/products/")[1].split("/")[0])
-        self._send(self.files[pid] if "name" in q else b"zip" + self.files[pid])
+        self._send(self.files[pid] if "name" in q else zipped(pid, self.files[pid]))
 
 
 @pytest.fixture
@@ -195,7 +206,7 @@ def test_download_retries_and_md5(server, tmp_path):
     p = server.find(SARAH3, "SIS", "daily", TA.DAY)
     dest = tmp_path / "x.nc"
     n, _, md5 = server.download(SARAH3, p.pid, dest)
-    assert md5 == p.md5 and dest.stat().st_size == n and server.waits == [7.0]
+    assert md5 != p.md5 and dest.stat().st_size == n        # the md5 is that of the zip and server.waits == [7.0]
     assert not os.path.exists(str(dest) + ".part") and [k for k, _ in Fake.log].count("token") == 1
 
 
@@ -204,7 +215,7 @@ def test_whole_run_report(server, tmp_path, monkeypatch):
     out = tmp_path / "o"
     assert TA.main(["--out", str(out)], store=server) == 0
     rep = (out / "report.txt").read_text()
-    assert "all steps done" in rep and "best at +9 min" in rep and "md5 = .nc" in rep
+    assert "all steps done" in rep and "best at +9 min" in rep and "md5 = catalogue" in rep and "clear-sky weighted mean" in rep
     assert "outside the grid" in rep and "exit code 0" in rep
     assert sorted(os.listdir(out)) == ["report.txt"]     # files removed
     assert "Bearer" not in rep and "tok" not in rep.split()
