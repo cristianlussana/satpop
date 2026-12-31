@@ -20,7 +20,7 @@ Sister repo of [gradpop](https://github.com/cristianlussana/gradpop) (reanalyses
 - Runs on PPI as **senorge2**: SGE project `Datakvalitet_og_romlig_analyse`, environment
   `source ~/etc/profile_rhel8_python.sh era5`, own clone `~senorge2/projects/satpop` (pull only).
 - Archives: `/lustre/storeB/project/metkl/senorge2/archive/{sarah3,clara3}/original_bigeu`;
-  logs: `/lustre/storeB/project/metkl/senorge2/log/satpop`.
+  logs: `log/<YYYY>/` in each archive, written by the job script.
 - Patches are applied and pushed by klinogrid from its own clone.
 
 ## Layout

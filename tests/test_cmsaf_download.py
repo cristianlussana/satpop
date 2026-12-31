@@ -198,10 +198,16 @@ def test_check(env, capsys):
     capsys.readouterr()
     assert CK.main(["--dataset", "sarah3", "--freq", "daily", "--root", str(env.root), "--deep"], TODAY) == 1
     out = capsys.readouterr().out
-    assert "2021 (task 2): 1 of 28 files done" in out          # 7 variables x 4 settled months
+    assert "2021 (task 2): 1 of 28 files done; missing" in out and "nothing done yet: 1983-2020" in out          # 7 variables x 4 settled months
     assert "daily SIS 2021-02-10" in out and "daily SIS 2021-02-21: 100 % missing (usual 5 %)" in out
     assert "damaged files: 0" in out
-    assert "qsub -tc 1 -t 2 -v DATASET=sarah3,FREQ=daily sge/run_cmsaf.sh" in out
+    assert "qsub -t 1-44 -v DATASET=sarah3,FREQ=daily sge/run_cmsaf.sh" not in out
+    assert "qsub -t 1-39 -v DATASET=sarah3,FREQ=daily sge/run_cmsaf.sh" in out         # 1983-2021
+    capsys.readouterr()
+    CK.main(["--dataset", "sarah3", "--freq", "daily", "--year", "2021", "--root", str(env.root)], TODAY)
+    out = capsys.readouterr().out
+    assert "nothing done yet" not in out and "qsub -t 2 -v" in out
+    assert CK.ranges([7, 2, 3, 4]) == "2-4 7" and CK.ranges([]) == ""
 
 
 def test_const(env):

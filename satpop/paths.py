@@ -1,6 +1,6 @@
 """Where satpop writes scratch, test output, logs and archives.
 
-satpop runs on PPI as user senorge2, like ERA5 in gradpop: archives, logs and the
+satpop runs on PPI as user senorge2, like ERA5 in gradpop: archives (with their logs) and the
 Data Store credentials belong to senorge2. Scratch follows the user running the code,
 so the tests also work for klinogrid (who applies and pushes the patches).
 
@@ -18,7 +18,6 @@ OWNER = "senorge2"
 LUSTRE_ROOTS = {u: os.path.join(_LUSTRE, u) for u in ("senorge2", "klinogrid")}
 
 ARCHIVE_ROOT = os.path.join(LUSTRE_ROOTS[OWNER], "archive")
-LOG_ROOT = os.path.join(LUSTRE_ROOTS[OWNER], "log", "satpop")
 
 
 def user_root(user: str | None = None) -> str:

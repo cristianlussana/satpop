@@ -16,9 +16,8 @@ def clean(monkeypatch):
 def test_scratch_follows_user(monkeypatch, user, root):
     monkeypatch.setenv("USER", user)
     assert paths.scratch("cmsaf_test") == f"{L}/{root}/tmp/cmsaf_test"
-    # the archive and the logs belong to senorge2, whoever runs the code
+    # the archive belongs to senorge2, whoever runs the code
     assert paths.archive("sarah3") == f"{L}/senorge2/archive/sarah3/original_bigeu"
-    assert paths.LOG_ROOT == f"{L}/senorge2/log/satpop"
 
 
 def test_overrides(monkeypatch):
