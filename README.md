@@ -34,7 +34,10 @@ satpop/
     test_access.py     step 0: access test
     download.py        production downloader: zip -> md5 -> box -> monthly files
     check.py           done / missing, dates without data, resubmit lines
+    products.py        variables of the products: names, units, monthly rules
+    daily.py monthly.py   daily (0000) and monthly files in the ERA5 / NORA3 format, with --check
 sge/run_cmsaf.sh       array job: one task per year, -tc 3
+sge/run_cmsaf_products.sh   array job: daily + monthly files + checks, one task per year
 sge/run_test_access.sh  the access test on a compute node
 tests/                 synthetic data and a local fake Data Store (no network)
 ```
@@ -87,3 +90,19 @@ done/<freq>/<CODE>/<YYYY>/<file stem>.done                product ids, md5, gaps
   (< 60 days) the file gets no done marker and is made again at the next run.
 - A month is taken once it ended 10 days ago. Finished files are skipped: resubmitting is safe.
 - LWP and IWP end on 2025-05-31 in the Data Store.
+
+## Daily and monthly files
+Need climagg v0.1.0 (`source ~/etc/profile_anemoi.sh`). Only for years whose download is finished.
+```bash
+qsub -t 1 -v DATASET=sarah3 sge/run_cmsaf_products.sh       # 2020: daily, monthly, checks
+tail <archive>/log/products/products_sarah3_2020.log
+```
+- `daily/0000/sfc/YYYY/<ds>_daily_0000_sfc_YYYYMM.nc`, `monthly/sfc/<ds>_monthly_sfc_YYYY.nc`.
+- ERA5 names and units where the quantity is the same (`ssrd`, `ssrdc`, `fdir`, `cdir`, `tcc`, ...);
+  the full list with the CM SAF origin is in `satpop/cmsaf/products.py`.
+- Every day is in the daily files; days or cells without data are missing values.
+- Monthly: per grid cell, at most 3 missing days. Radiation and sunshine are totals = mean of the
+  days present x days of the month. `cph`, `cth`, `ctp`, `ctt` are the CM SAF monthly means: they do not
+  exist on cloud-free days, so the 3-day rule would remove them. `strd`, `ssr`, `str`, `albedo`
+  exist only as CM SAF monthly means.
+- `--check` recomputes samples and prints the difference from CM SAF's own monthly means.

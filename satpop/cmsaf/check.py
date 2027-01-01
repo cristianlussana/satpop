@@ -113,7 +113,7 @@ def main(argv=None, today=None):
     for title, lst in (("dates without a product", nodata), ("dates with much less data", emptier),
                        ("damaged files", bad)):
         print(f"{title}: {len(lst)}")
-        for x in sorted(lst)[:200]:
+        for x in sorted(lst):
             print("  " + x)
     if todo:
         print("resubmit:")
