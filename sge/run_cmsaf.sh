@@ -1,12 +1,13 @@
 #!/bin/bash
 # SARAH-3 / CLARA-A3 download for the bigeu box, as user senorge2. One task = one year,
-# all variables. Task 1 = 2020, then 2021, 2022, ..., then 2019 back to the first year.
+# all variables. Task 1 = 2020, 2 = 2021, ... 8 = 2027, 9 = 2019 back to the first year
+# (SARAH-3: 45 = 1983; CLARA-A3: 49 = 1979), then 2028, ...: see --print-task.
 # Finished files are skipped, so resubmitting is always safe.
 #
 #   qsub -t 1    -v DATASET=sarah3 sge/run_cmsaf.sh                          # one year first
-#   qsub -t 2-44 -v DATASET=sarah3 sge/run_cmsaf.sh                          # 1983-2026
-#   qsub -t 1-48 -v DATASET=clara3 sge/run_cmsaf.sh                          # 1979-2026
-#   qsub -t 1-44 -v DATASET=sarah3,FREQ=30min sge/run_cmsaf.sh               # stage 2
+#   qsub -t 2-45 -v DATASET=sarah3 sge/run_cmsaf.sh                          # 1983-2027
+#   qsub -t 1-49 -v DATASET=clara3 sge/run_cmsaf.sh                          # 1979-2027
+#   qsub -t 1-45 -v DATASET=sarah3,FREQ=30min sge/run_cmsaf.sh               # stage 2
 #   python3 -m satpop.cmsaf.check --dataset sarah3                           # status
 #
 # Default FREQ: daily and monthly. FREQ=30min takes SIS, SID and CAL only.

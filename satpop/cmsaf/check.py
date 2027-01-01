@@ -2,9 +2,9 @@
 
     python3 -m satpop.cmsaf.check --dataset sarah3 [--freq daily monthly] [--year 2020] [--deep]
 
---deep also opens every finished file: time axis, grid, and the share of missing cells
-of each date, compared with the usual share of the variable (a date that is much emptier
-than the others is listed).
+The share of missing cells of each date is compared with the usual share of the variable;
+a date that is much emptier than the others is listed. --deep also reads every finished
+file completely (time axis, grid, all data: finds damaged files); slow, so use --year.
 """
 from __future__ import annotations
 
@@ -47,6 +47,14 @@ def deep(u, root):
         north = min(65 if u.coll.key == "sarah3" else 85, 85)
         if (lat.size, lon.size) != ((north - 30) * n, 95 * n) or lat[0] < lat[-1]:
             probs.append(f"grid {lat.size} x {lon.size}")
+        ds.set_auto_maskandscale(False)
+        for n, v in ds.variables.items():
+            if v.ndim == 3:
+                try:
+                    for k in range(v.shape[0]):
+                        v[k]
+                except (RuntimeError, OSError) as e:
+                    probs.append(f"{n} cannot be read at time {k}: {e}")
     return probs
 
 

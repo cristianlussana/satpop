@@ -185,7 +185,52 @@ def test_units():
     assert {u.code for u in days(SARAH3, 2020, freqs=["30min"])} == {"SIS", "SID", "CAL"}
     nov = days(SARAH3, 2026, freqs=["daily"], codes=["SIS"], today=dt.date(2026, 12, 9))
     assert nov[-1].month == 10                                        # November is not settled yet
-    assert DL.task_years(SARAH3, 2026)[:2] == [2020, 2021] and DL.task_years(SARAH3, 2026)[-1] == 1983
+
+
+def test_task_numbers_never_change():
+    for c, n, first in ((SARAH3, 45, 1983), (CLARA3, 49, 1979)):
+        a, b, d = (DL.task_years(c, y) for y in (2026, 2027, 2029))
+        assert a == b == d[:n] and len(b) == n and b[-1] == first and d[n:] == [2028, 2029]
+        assert b[:2] == [2020, 2021] and b[7:9] == [2027, 2019]
+        assert sorted(d) == list(range(first, 2030))
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_empty_int32_day(env, first):
+    """SARAH DAL: days without data are int32, the others int16."""
+    fill_feb(env)
+    d = FEB[0] if first else FEB[7]
+    f = env.tmp / "w.nc"
+    _write(str(f), "SIS", d, [0], np.full((1, N, N), np.nan), np.full((1, N, N), np.nan), dtype="i4")
+    Fake.files[pid("SIS", "dm", d)] = f.read_bytes()
+    assert env(*SIS_FEB) == 0
+    with netCDF4.Dataset(env.root / OUT) as ds:
+        assert ds["SIS"][d.day - 1].mask.all()
+        np.testing.assert_allclose(ds["SIS"][12].filled(np.nan), field(FEB[12])[95:, 35:][::-1], atol=1e-4)
+
+
+def test_int32_values_that_do_not_fit(env, capsys):
+    fill_feb(env)
+    f = env.tmp / "w.nc"
+    _write(str(f), "SIS", FEB[7], [0], np.full((1, N, N), 90000.0), None, dtype="i4")
+    Fake.files[pid("SIS", "dm", FEB[7])] = f.read_bytes()
+    with netCDF4.Dataset(f, "a") as ds:                                # same layers as the others
+        v = ds.createVariable("SISC", "i2", ("time", "lat", "lon"), fill_value=-999)
+        v.scale_factor = 0.1
+    Fake.files[pid("SIS", "dm", FEB[7])] = f.read_bytes()
+    assert env(*SIS_FEB) == 1 and "do not fit in int16" in capsys.readouterr().out
+
+
+def test_deep_check_finds_damaged_data(env, capsys):
+    fill_feb(env)
+    assert env(*SIS_FEB) == 0
+    p = env.root / OUT
+    b = bytearray(p.read_bytes())
+    i = len(b) // 2
+    b[i:i + 400] = bytes(400)
+    p.write_bytes(b)
+    CK.main(["--dataset", "sarah3", "--freq", "daily", "--year", "2021", "--root", str(env.root), "--deep"], TODAY)
+    assert "cannot be read" in capsys.readouterr().out
 
 
 def test_check(env, capsys):
@@ -201,8 +246,8 @@ def test_check(env, capsys):
     assert "2021 (task 2): 1 of 28 files done; missing" in out and "nothing done yet: 1983-2020" in out          # 7 variables x 4 settled months
     assert "daily SIS 2021-02-10" in out and "daily SIS 2021-02-21: 100 % missing (usual 5 %)" in out
     assert "damaged files: 0" in out
-    assert "qsub -t 1-44 -v DATASET=sarah3,FREQ=daily sge/run_cmsaf.sh" not in out
-    assert "qsub -t 1-39 -v DATASET=sarah3,FREQ=daily sge/run_cmsaf.sh" in out         # 1983-2021
+    assert "qsub -t 9-45 -v DATASET=sarah3,FREQ=daily sge/run_cmsaf.sh" in out         # 1983-2019
+    assert "qsub -t 1-2 -v DATASET=sarah3,FREQ=daily sge/run_cmsaf.sh" in out
     capsys.readouterr()
     CK.main(["--dataset", "sarah3", "--freq", "daily", "--year", "2021", "--root", str(env.root)], TODAY)
     out = capsys.readouterr().out

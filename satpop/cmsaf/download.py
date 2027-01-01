@@ -44,7 +44,9 @@ SETTLE_DAYS = 10
 RECENT_DAYS = 60
 SLOTS = 48
 HALFHOURLY = ("SIS", "SID", "CAL")      # default at 30 min: the others can be derived
-FIRST_TASK_YEAR = 2020          # task 1; then the later years, then backwards
+# SGE tasks: 1 = 2020, ... 8 = 2027, 9 = 2019 backwards to the first year, then 2028, 2029, ...
+# Fixed numbers: a list built from today's date moved by one at New Year 2027, in a running job.
+FIRST_TASK_YEAR, LAST_TASK_YEAR = 2020, 2027
 COMPLEVEL = 4
 
 
@@ -113,9 +115,11 @@ def units(coll: Collection, year: int, freqs=("daily", "monthly"), codes=None, m
 
 
 def task_years(coll: Collection, last_year=None) -> list:
+    """Year of each SGE task (task 1 first). The number of a year never changes."""
     last_year = last_year or dt.date.today().year
-    return [*range(FIRST_TASK_YEAR, last_year + 1),
-            *range(FIRST_TASK_YEAR - 1, coll.first.year - 1, -1)]
+    return [*range(FIRST_TASK_YEAR, LAST_TASK_YEAR + 1),
+            *range(FIRST_TASK_YEAR - 1, coll.first.year - 1, -1),
+            *range(LAST_TASK_YEAR + 1, last_year + 1)]
 
 
 # ------------------------------------------------------------------ one month / year
@@ -207,8 +211,10 @@ class Writer:
 
     @staticmethod
     def _pack(v):
-        return (v.dtype.str, *(float(getattr(v, k, d)) for k, d in
-                               (("scale_factor", 1), ("add_offset", 0))), str(_fill(v)))
+        # integer width left out: some empty SARAH DAL days are int32, the others int16
+        return ("int" if v.dtype.kind in "iu" else v.dtype.str,
+                *(float(getattr(v, k, d)) for k, d in
+                  (("scale_factor", 1), ("add_offset", 0))), str(_fill(v)))
 
     def add(self, path, day):
         with netCDF4.Dataset(path) as src:
@@ -239,6 +245,12 @@ class Writer:
                 v, f = src[n], _fill(src[n])
                 block = v[:, self.sy, self.sx]
                 block = block[:, ::-1] if self.flip else block
+                to = self.ds[n].dtype
+                if block.dtype != to:
+                    lim = np.iinfo(to)
+                    if block.min() < lim.min or block.max() > lim.max:
+                        raise ContentError(f"{n}: {block.dtype} values do not fit in {to}")
+                    block = block.astype(to)
                 for a, s in zip(block, slot):
                     self.ds[n][i0 + s] = a
                     if n == self.main:
@@ -301,7 +313,9 @@ def run_unit(store, unit: Unit, root, work, log=print, today=None) -> bool:
     if not found:
         raise DataStoreError(f"{unit.stem}: no product in the catalogue")
     path = unit.path(root)
-    w, nbytes = Writer(unit, path + ".part"), 0
+    # a name of its own: two jobs on the same file then cannot damage each other's work
+    part = f"{path}.{os.environ.get('JOB_ID', 'pid')}.{os.environ.get('SGE_TASK_ID', '0')}.{os.getpid()}.part"
+    w, nbytes = Writer(unit, part), 0
     try:
         for d in sorted(found):
             nc, n = fetch_nc(store, unit.coll, found[d], work)
@@ -318,7 +332,7 @@ def run_unit(store, unit: Unit, root, work, log=print, today=None) -> bool:
     except BaseException:
         w.abort()
         raise
-    os.replace(path + ".part", path)
+    os.replace(part, path)
     recent = [d for d in missing if (today - unit.bounds(d)[1]).days < RECENT_DAYS]
     done = unit.complete and not recent
     if done:
@@ -392,7 +406,7 @@ def main(argv=None, store=None, today=None):
     ap.add_argument("--dataset", required=True, choices=sorted(COLLECTIONS))
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--year", type=int)
-    g.add_argument("--task", type=int, help="SGE task: 1 = 2020, then 2021.., then 2019 backwards")
+    g.add_argument("--task", type=int, help="SGE task: 1 = 2020 ... 8 = 2027, 9 = 2019 and backwards")
     ap.add_argument("--freq", nargs="+", choices=FREQS, default=["daily", "monthly"])
     ap.add_argument("--vars", nargs="+")
     ap.add_argument("--months", nargs="+", type=int)

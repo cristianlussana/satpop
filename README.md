@@ -69,9 +69,9 @@ python3 -m satpop.cmsaf.download --dataset sarah3 --const                 # view
 python3 -m satpop.cmsaf.download --dataset sarah3 --task 1 --print-task   # what task 1 does
 qsub -t 1    -v DATASET=sarah3 sge/run_cmsaf.sh       # 2020, daily and monthly files
 python3 -m satpop.cmsaf.check --dataset sarah3        # status, gaps, resubmit lines
-qsub -t 2-44 -v DATASET=sarah3 sge/run_cmsaf.sh       # 2021-2026, 2019-1983
-qsub -t 1-48 -v DATASET=clara3 sge/run_cmsaf.sh       # 1979-2026
-qsub -t 1-44 -v DATASET=sarah3,FREQ=30min sge/run_cmsaf.sh      # SIS, SID, CAL
+qsub -t 2-45 -v DATASET=sarah3 sge/run_cmsaf.sh       # 2021-2027, 2019-1983
+qsub -t 1-49 -v DATASET=clara3 sge/run_cmsaf.sh       # 2020-2027, 2019-1979
+qsub -t 1-45 -v DATASET=sarah3,FREQ=30min sge/run_cmsaf.sh      # SIS, SID, CAL
 ```
 Archive (`.../senorge2/archive/<dataset>/original_bigeu`):
 ```

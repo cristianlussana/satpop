@@ -21,7 +21,7 @@ from satpop.datastore import DataStore, DataStoreError, read_credentials
 SCAN = 9                       # minutes between slot time and observation in the synthetic data
 
 
-def _write(path, code, day, times, data, clear=None, step=1.0, scale=0.1):
+def _write(path, code, day, times, data, clear=None, step=1.0, scale=0.1, dtype="i2"):
     n = data.shape[-1]
     lat = (np.arange(data.shape[-2]) + 0.5) * step - data.shape[-2] * step / 2
     lon = (np.arange(n) + 0.5) * step - n * step / 2
@@ -37,7 +37,7 @@ def _write(path, code, day, times, data, clear=None, step=1.0, scale=0.1):
         ds.createVariable("lon", "f4", ("lon",))[:] = lon
         for name, a in ((code, data), (code + "C", clear)):
             if a is not None:
-                v = ds.createVariable(name, "i2", ("time", "lat", "lon"), fill_value=-999, zlib=True)
+                v = ds.createVariable(name, dtype, ("time", "lat", "lon"), fill_value=-999, zlib=True)
                 v.scale_factor = scale
                 v[:] = np.ma.masked_invalid(a).filled(-999 * scale)
 
