@@ -35,9 +35,12 @@ satpop/
     download.py        production downloader: zip -> md5 -> box -> monthly files
     check.py           done / missing, dates without data, resubmit lines
     products.py        variables of the products: names, units, monthly rules
+    zarr.py            anemoi Zarr stores for the WeatherGenerator
     daily.py monthly.py   daily (0000) and monthly files in the ERA5 / NORA3 format, with --check
 sge/run_cmsaf.sh       array job: one task per year, -tc 3
 sge/run_cmsaf_products.sh   array job: daily + monthly files + checks, one task per year
+sge/submit_cmsaf_zarr.sh run_cmsaf_zarr.sh   Zarr stores: init -> load -> final
+env/requirements-anemoi.txt   pinned versions of the anemoi environment (as gradpop)
 sge/run_test_access.sh  the access test on a compute node
 tests/                 synthetic data and a local fake Data Store (no network)
 ```
@@ -106,3 +109,18 @@ tail <archive>/log/products/products_sarah3_2020.log
   exist on cloud-free days, so the 3-day rule would remove them. `strd`, `ssr`, `str`, `albedo`
   exist only as CM SAF monthly means.
 - `--check` recomputes samples and prints the difference from CM SAF's own monthly means.
+
+## Zarr stores
+```bash
+source ~/etc/profile_anemoi.sh
+sge/submit_cmsaf_zarr.sh sarah3 0000 2021       # one decade: three chained jobs
+sge/submit_cmsaf_zarr.sh sarah3 monthly
+python3 -m satpop.cmsaf.zarr sarah3 list
+python3 -m satpop.cmsaf.zarr sarah3 stats       # when all daily stores are done
+python3 -m satpop.cmsaf.zarr sarah3 wg 0000     # stream for the WeatherGenerator config
+```
+- One daily store per decade (the first one 1983-1990 / 1979-1990) and one monthly store, native grid.
+- Missing values are NaN. The WeatherGenerator replaces missing input by its mask value and leaves
+  missing targets out of the loss. Statistics use the values that exist.
+- Constants: ERA5 `z` and `lsm` interpolated (coarse at 0.05 deg); SARAH-3 also `vza`.
+- `LAST_MONTH` in `satpop/cmsaf/zarr.py` sets the end of the stores.
