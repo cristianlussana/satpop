@@ -46,11 +46,12 @@ def month_value(v, daily, ndays):
 
 
 def native_value(ds, v, month, ndays):
-    """CM SAF monthly mean, in the units of the product."""
+    """CM SAF monthly value, in the units of the product. Radiation is a mean flux there:
+    x days for the total. Sunshine duration (SDU, product type "ms") is already a total."""
     k = month - 1                                       # one file per year; first year starts in January
     if k >= ds[v.layer].shape[0]:
         return None
-    return D.read(ds, v.layer, k, v.factor * (ndays if is_total(v) else 1))
+    return D.read(ds, v.layer, k, v.factor * (ndays if v.units == "J m-2" else 1))
 
 
 def compute(coll, root, year, month, v, native, daily_ds):

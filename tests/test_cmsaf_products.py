@@ -34,7 +34,9 @@ def write_unit(root, u, gaps=()):
         ds.createVariable("lon", "f8", ("lon",))[:] = LON
         ds.record, ds.satellite = "ICDR", "MSG"
         for name in layers:
-            a = np.stack([np.mean([val(name, d + dt.timedelta(i)) for i in range((u.bounds(d)[1] - d).days)], axis=0)
+            # CM SAF monthly files hold means, but the sum for sunshine duration
+            stat = np.sum if u.code in u.coll.sums else np.mean
+            a = np.stack([stat([val(name, d + dt.timedelta(i)) for i in range((u.bounds(d)[1] - d).days)], axis=0)
                           if u.freq == "monthly" else val(name, d) for d in u.dates])
             if u.freq == "daily":
                 for d, row in gaps:
@@ -146,7 +148,7 @@ def test_monthly_rules(arc, capsys):
     capsys.readouterr()
     assert run(M, root, "sarah3", "--check") == 0
     out = capsys.readouterr().out
-    assert "ssrd: mean abs. difference" in out and "CHECK sarah3 2021: OK" in out
+    assert "ssrd: mean abs. difference" in out and "sdu: mean abs. difference" in out and "CHECK sarah3 2021: OK" in out
 
 
 def test_monthly_clara_native_and_ended_series(arc):
